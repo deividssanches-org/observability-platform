@@ -69,7 +69,6 @@ scrape_configs:
           - "https://g1.globo.com"
           - "https://ge.globo.com"
           - "http://keep.swarm.test"
-          - "http://jellyfin.swarm.test/"
         # Example:
         #   - https://www.example.com
         #   - https://api.example.com/health
