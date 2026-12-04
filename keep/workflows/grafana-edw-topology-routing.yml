@@ -1,8 +1,8 @@
 workflow:
-  id: v1grafana-edw-topology-routing
-  name: v1 Grafana -> EDW Root Cause Routing & Suppression
+  id: grafana-edw-topology-routing
+  name: Grafana -> EDW Root Cause Routing & Suppression
   description: Native symptom suppression and single-click Root Cause analysis for EDW and Technology One topologies, with auto-closure
-  disabled: true
+  disabled: false
   triggers:
     - type: alert
       filters:
@@ -14,22 +14,36 @@ workflow:
     jira_done_status: "Done"
     resolved_comment: "Alert resolved automatically by Keep."
     impact_downstream: "Downstream integration flow blocks are completely stopped."
-    # Dashboard link shown in the ticket "Logs" row. Replace the dashboard path
-    # with the one from your dashboard URL (the part starting at /d/).
     grafana_url: "http://grafana.swarm.test"
+    cmdb_url: "http://cmdb:8080"
     grafana_dashboard_path: "/d/edu-integration-overview/01-education-integration-jobs-and-edw-health"
   owners: []
   services: []
-  steps: []
+  steps:
+    - name: cmdb_lookup
+      if: "'{{ alert.status }}' == 'firing'"
+      provider:
+        type: http
+        with:
+          method: GET
+          url: "{{ consts.cmdb_url }}/ci/{{ alert.labels.ci_name }}"
+          headers:
+            Authorization: "Bearer {{ secrets.CMDB_TOKEN }}"
+    - name: impact_rows
+      if: "'{{ alert.status }}' == 'firing'"
+      provider:
+        type: python
+        with:
+          code: |
+            "\n".join("|%s|%s → %s|%s / %s|%s|" % (i.get("name",""), i.get("source_system",""), i.get("target_system",""), i.get("domain",""), i.get("subdomain",""), i.get("resolver_group","")) for i in {{ steps.cmdb_lookup.results.body.impact.integrations }})
+    - name: informed_text
+      if: "'{{ alert.status }}' == 'firing'"
+      provider:
+        type: python
+        with:
+          code: |
+            ", ".join(({{ steps.cmdb_lookup.results.body.informed_groups }}) or []) or "Empty on CMDB"
   actions:
-    # =========================================================================
-    # 1. ROOT CAUSE LAYER: EDW
-    #    Each rule has its OWN state on the alert (inc_*, arm_*, tkt_*, url_*,
-    #    sum_*), so an open ticket in one layer (e.g. APP) never blocks
-    #    nor closes the ticket of another layer (e.g. DB).
-    #    inc_<layer> = "open" -> a ticket is already open in this layer
-    #    any other value (empty, "closed") -> creates one.
-    # =========================================================================
     - name: create-jira-root-cause-edw-db
       if: "'{{ alert.status }}' == 'firing' and '{{ alert.inc_edw_db }}' != 'open' and ('edw' in '{{ alert.labels.service }} {{ alert.labels.app }}'.lower() or 'edw' in '{{ alert.description }}'.lower()) and ('unreachable' in '{{ alert.description }}'.lower() or 'database' in '{{ alert.description }}'.lower() or 'db' in '{{ alert.description }}'.lower())"
       provider:
@@ -39,7 +53,24 @@ workflow:
           project_key: "{{ alert.labels.jira_project }}"
           issue_type: "{{ consts.jira_issue_type }}"
           summary: "{{ alert.labels.display_name }} (Database Layer) unavailable"
-          description: "🔴 **{{ alert.labels.display_name }} (Database Layer) unavailable · Root Cause Identified**\n\n| Affected CI | Details |\n| --- | --- |\n| **Affected CI** | {{ alert.labels.ci_name }} (Full Stack Affected) |\n| **Alert message** | {{ alert.description }} |\n| **Resolver** | {{ alert.labels.team }} |\n| **Impact** | {{ consts.impact_downstream }} |\n| **Logs** | [Grafana · Dashboard: failed runs in this window|{{ consts.grafana_url }}{{ consts.grafana_dashboard_path }}?from=now-1h] |\n\n| Trigger Event | State | Target System |\n| --- | --- | --- |\n| {{ alert.name }} | CRITICAL | {{ alert.labels.display_name }} |\n"
+          description: |
+            🔴 *{{ alert.labels.display_name }} (Database Layer) unavailable · {{ steps.cmdb_lookup.results.body.impact.count }} integrations affected · {{ alert.severity }} · since {{ alert.firingStartTime }}*
+
+            ||Field||Details||
+            |Affected CI|{{ alert.labels.ci_name }}|
+            |Alert message|{{ alert.description }}|
+            |Resolver|{{ steps.cmdb_lookup.results.body.resolver_group }}|
+            |Impact|{{ consts.impact_downstream }} ({{ steps.cmdb_lookup.results.body.impact.count }} integrations)|
+            |Logs|[Grafana · Dashboard: failed runs in this window|{{ consts.grafana_url }}{{ consts.grafana_dashboard_path }}?from=now-1h]|
+
+            ||Integration||Flow||Domain||Resolver group||
+            {{ steps.impact_rows.results }}
+
+            ||Possible root cause||Evidence||
+            |{{ alert.labels.display_name }} (Database Layer)|{{ alert.name }}: {{ alert.description }}|
+
+            _Informed: {{ steps.informed_text.results }}_
+            _Enriched from CMDB ({{ steps.cmdb_lookup.results.body.enrichment.backend }}): found={{ steps.cmdb_lookup.results.body.found }}_
           enrich_alert:
             - key: inc_edw_db
               value: "open"
@@ -51,7 +82,6 @@ workflow:
               value: results.ticket_url
             - key: sum_edw_db
               value: "{{ alert.labels.display_name }} (Database Layer) unavailable"
-
     - name: create-jira-root_cause-edw-app
       if: "'{{ alert.status }}' == 'firing' and '{{ alert.inc_edw_app }}' != 'open' and ('edw' in '{{ alert.labels.service }} {{ alert.labels.app }}'.lower() or 'edw' in '{{ alert.description }}'.lower()) and ('scraped' in '{{ alert.description }}'.lower() or 'cannot' in '{{ alert.description }}'.lower()) and 'integrationworker' not in '{{ alert.name }}'.lower()"
       provider:
@@ -61,7 +91,24 @@ workflow:
           project_key: "{{ alert.labels.jira_project }}"
           issue_type: "{{ consts.jira_issue_type }}"
           summary: "{{ alert.labels.display_name }} (Application Layer) issue detected"
-          description: "🔴 **{{ alert.labels.display_name }} (Application Layer) unavailable · Root Cause Identified**\n\n| Affected CI | Details |\n| --- | --- |\n| **Affected CI** | {{ alert.labels.ci_name }} (Full Stack Affected) |\n| **Alert message** | {{ alert.description }} |\n| **Resolver** | {{ alert.labels.team }} |\n| **Impact** | {{ consts.impact_downstream }} |\n| **Logs** | [Grafana · Dashboard: failed runs in this window|{{ consts.grafana_url }}{{ consts.grafana_dashboard_path }}?from=now-1h] |\n\n| Trigger Event | State | Target System |\n| --- | --- | --- |\n| {{ alert.name }} | CRITICAL | {{ alert.labels.display_name }} |\n"
+          description: |
+            🔴 *{{ alert.labels.display_name }} (Application Layer) unavailable · {{ steps.cmdb_lookup.results.body.impact.count }} integrations affected · {{ alert.severity }} · since {{ alert.firingStartTime }}*
+
+            ||Field||Details||
+            |Affected CI|{{ alert.labels.ci_name }}|
+            |Alert message|{{ alert.description }}|
+            |Resolver|{{ steps.cmdb_lookup.results.body.resolver_group }}|
+            |Impact|{{ consts.impact_downstream }} ({{ steps.cmdb_lookup.results.body.impact.count }} integrations)|
+            |Logs|[Grafana · Dashboard: failed runs in this window|{{ consts.grafana_url }}{{ consts.grafana_dashboard_path }}?from=now-1h]|
+
+            ||Integration||Flow||Domain||Resolver group||
+            {{ steps.impact_rows.results }}
+
+            ||Possible root cause||Evidence||
+            |{{ alert.labels.display_name }} (Application Layer)|{{ alert.name }}: {{ alert.description }}|
+
+            _Informed: {{ steps.informed_text.results }}_
+            _Enriched from CMDB ({{ steps.cmdb_lookup.results.body.enrichment.backend }}): found={{ steps.cmdb_lookup.results.body.found }}_
           enrich_alert:
             - key: inc_edw_app
               value: "open"
@@ -73,10 +120,6 @@ workflow:
               value: results.ticket_url
             - key: sum_edw_app
               value: "{{ alert.labels.display_name }} (Application Layer) issue detected"
-
-    # =========================================================================
-    # 2. ROOT CAUSE LAYER: TECHNOLOGY ONE (SM)
-    # =========================================================================
     - name: create-jira-root-cause-techone-db
       if: "'{{ alert.status }}' == 'firing' and '{{ alert.inc_t1_db }}' != 'open' and ('technology-one' in '{{ alert.name }} {{ alert.description }} {{ alert.labels.service }} {{ alert.labels.app }}'.lower() or 'technology one' in '{{ alert.name }} {{ alert.description }} {{ alert.labels.service }} {{ alert.labels.app }}'.lower()) and ('unreachable' in '{{ alert.description }}'.lower() or 'database' in '{{ alert.description }}'.lower() or 'db' in '{{ alert.description }}'.lower())"
       provider:
@@ -86,7 +129,24 @@ workflow:
           project_key: "{{ alert.labels.jira_project }}"
           issue_type: "{{ consts.jira_issue_type }}"
           summary: "{{ alert.labels.display_name }} (Database Layer) unavailable"
-          description: "🔴 **{{ alert.labels.display_name }} (Database Layer) unavailable · Root Cause Identified**\n\n| Affected CI | Details |\n| --- | --- |\n| **Affected CI** | {{ alert.labels.ci_name }} (Full Stack Affected) |\n| **Alert message** | {{ alert.description }} |\n| **Resolver** | {{ alert.labels.team }} |\n| **Impact** | {{ consts.impact_downstream }} |\n| **Logs** | [Grafana · Dashboard: failed runs in this window|{{ consts.grafana_url }}{{ consts.grafana_dashboard_path }}?from=now-1h] |\n\n| Trigger Event | State | Target System |\n| --- | --- | --- |\n| {{ alert.name }} | CRITICAL | {{ alert.labels.display_name }} |\n"
+          description: |
+            🔴 *{{ alert.labels.display_name }} (Database Layer) unavailable · {{ steps.cmdb_lookup.results.body.impact.count }} integrations affected · {{ alert.severity }} · since {{ alert.firingStartTime }}*
+
+            ||Field||Details||
+            |Affected CI|{{ alert.labels.ci_name }}|
+            |Alert message|{{ alert.description }}|
+            |Resolver|{{ steps.cmdb_lookup.results.body.resolver_group }}|
+            |Impact|{{ consts.impact_downstream }} ({{ steps.cmdb_lookup.results.body.impact.count }} integrations)|
+            |Logs|[Grafana · Dashboard: failed runs in this window|{{ consts.grafana_url }}{{ consts.grafana_dashboard_path }}?from=now-1h]|
+
+            ||Integration||Flow||Domain||Resolver group||
+            {{ steps.impact_rows.results }}
+
+            ||Possible root cause||Evidence||
+            |{{ alert.labels.display_name }} (Database Layer)|{{ alert.name }}: {{ alert.description }}|
+
+            _Informed: {{ steps.informed_text.results }}_
+            _Enriched from CMDB ({{ steps.cmdb_lookup.results.body.enrichment.backend }}): found={{ steps.cmdb_lookup.results.body.found }}_
           enrich_alert:
             - key: inc_t1_db
               value: "open"
@@ -98,7 +158,6 @@ workflow:
               value: results.ticket_url
             - key: sum_t1_db
               value: "{{ alert.labels.display_name }} (Database Layer) unavailable"
-
     - name: create-jira-root-cause-techone-app
       if: "'{{ alert.status }}' == 'firing' and '{{ alert.inc_t1_app }}' != 'open' and ('technology-one' in '{{ alert.name }} {{ alert.description }} {{ alert.labels.service }} {{ alert.labels.app }}'.lower() or 'technology one' in '{{ alert.name }} {{ alert.description }} {{ alert.labels.service }} {{ alert.labels.app }}'.lower()) and ('scraped' in '{{ alert.description }}'.lower() or 'cannot' in '{{ alert.description }}'.lower())"
       provider:
@@ -108,7 +167,24 @@ workflow:
           project_key: "{{ alert.labels.jira_project }}"
           issue_type: "{{ consts.jira_issue_type }}"
           summary: "{{ alert.labels.display_name }} (Application Layer) issue detected"
-          description: "🔴 **{{ alert.labels.display_name }} (Application Layer) unavailable · Root Cause Identified**\n\n| Affected CI | Details |\n| --- | --- |\n| **Affected CI** | {{ alert.labels.ci_name }} (Full Stack Affected) |\n| **Alert message** | {{ alert.description }} |\n| **Resolver** | {{ alert.labels.team }} |\n| **Impact** | {{ consts.impact_downstream }} |\n| **Logs** | [Grafana · Dashboard: failed runs in this window|{{ consts.grafana_url }}{{ consts.grafana_dashboard_path }}?from=now-1h] |\n\n| Trigger Event | State | Target System |\n| --- | --- | --- |\n| {{ alert.name }} | CRITICAL | {{ alert.labels.display_name }} |\n"
+          description: |
+            🔴 *{{ alert.labels.display_name }} (Application Layer) unavailable · {{ steps.cmdb_lookup.results.body.impact.count }} integrations affected · {{ alert.severity }} · since {{ alert.firingStartTime }}*
+
+            ||Field||Details||
+            |Affected CI|{{ alert.labels.ci_name }}|
+            |Alert message|{{ alert.description }}|
+            |Resolver|{{ steps.cmdb_lookup.results.body.resolver_group }}|
+            |Impact|{{ consts.impact_downstream }} ({{ steps.cmdb_lookup.results.body.impact.count }} integrations)|
+            |Logs|[Grafana · Dashboard: failed runs in this window|{{ consts.grafana_url }}{{ consts.grafana_dashboard_path }}?from=now-1h]|
+
+            ||Integration||Flow||Domain||Resolver group||
+            {{ steps.impact_rows.results }}
+
+            ||Possible root cause||Evidence||
+            |{{ alert.labels.display_name }} (Application Layer)|{{ alert.name }}: {{ alert.description }}|
+
+            _Informed: {{ steps.informed_text.results }}_
+            _Enriched from CMDB ({{ steps.cmdb_lookup.results.body.enrichment.backend }}): found={{ steps.cmdb_lookup.results.body.found }}_
           enrich_alert:
             - key: inc_t1_app
               value: "open"
@@ -120,10 +196,6 @@ workflow:
               value: results.ticket_url
             - key: sum_t1_app
               value: "{{ alert.labels.display_name }} (Application Layer) issue detected"
-
-    # =========================================================================
-    # 3. BLUE LAYER: ISOLATED WORKER
-    # =========================================================================
     - name: create-jira-worker-isolated
       if: "'{{ alert.status }}' == 'firing' and '{{ alert.inc_worker }}' != 'open' and 'integrationworker' in '{{ alert.name }}'.lower()"
       provider:
@@ -133,7 +205,24 @@ workflow:
           project_key: "{{ alert.labels.jira_project }}"
           issue_type: "{{ consts.jira_issue_type }}"
           summary: "{{ alert.description }} failure detected"
-          description: "⚠️ **{{ alert.description }} Incident · Isolated Failure**\n\n| Affected CI | Details |\n| --- | --- |\n| **Affected CI** | {{ alert.labels.ci_name }} |\n| **Resolver** | {{ alert.labels.team }} |\n| **Impact** | Specific integration queue is delayed/stopped. Core infrastructure is healthy. |\n| **Logs** | [Grafana · Dashboard: check worker status|{{ consts.grafana_url }}{{ consts.grafana_dashboard_path }}?from=now-1h] |\n\n| Trigger Event | State | Target System |\n| --- | --- | --- |\n| {{ alert.name }} | WARNING | {{ alert.labels.dependency }} |\n"
+          description: |
+            🟠 *Integration failing: {{ alert.description }} · {{ alert.severity }} · since {{ alert.firingStartTime }}*
+
+            ||Field||Details||
+            |Affected CI|{{ alert.labels.ci_name }}|
+            |Resolver|{{ steps.cmdb_lookup.results.body.resolver_group }}|
+            |Target System|{{ alert.labels.dependency }}|
+            |Error|{{ alert.name }}: {{ alert.description }}|
+            |Impact|Specific integration queue is delayed/stopped. Core infrastructure is healthy.|
+            |Logs|[Grafana · Dashboard: check worker status|{{ consts.grafana_url }}{{ consts.grafana_dashboard_path }}?from=now-1h]|
+
+            ||Integration||Flow||Domain||Resolver group||
+            {{ steps.impact_rows.results }}
+
+            ||Possible root cause||Evidence||
+            |The integration itself|{{ alert.name }}: {{ alert.description }}|
+
+            _Enriched from CMDB ({{ steps.cmdb_lookup.results.body.enrichment.backend }}): found={{ steps.cmdb_lookup.results.body.found }}_
           enrich_alert:
             - key: inc_worker
               value: "open"
@@ -145,17 +234,6 @@ workflow:
               value: results.ticket_url
             - key: sum_worker
               value: "{{ alert.description }} failure detected"
-
-    # =========================================================================
-    # 4. END OF INCIDENT
-    #    4.1 releases ticket creation in ALL layers (does not depend on Jira,
-    #        so it runs even if a ticket has been deleted)
-    #    4.2 per layer: comments on the ticket and then moves it to Done, only
-    #        if this alert opened it (arm_<layer> = "yes"), keeping the
-    #        original title. The comment uses credentials in the URL (the
-    #        workflow's JIRA_USER and JIRA_TOKEN secrets), because the
-    #        Authorization header does not reach Jira through the http provider.
-    # =========================================================================
     - name: enable-creation-after-resolved
       if: "'{{ alert.status }}' == 'resolved'"
       provider:
@@ -172,7 +250,6 @@ workflow:
               value: "closed"
             - key: inc_worker
               value: "closed"
-
     - name: comment-ticket-edw-db
       if: "'{{ alert.status }}' == 'resolved' and '{{ alert.arm_edw_db }}' == 'yes' and '{{ alert.tkt_edw_db }}' not in ('', 'None') and '{{ alert.sum_edw_db }}' not in ('', 'None')"
       provider:
@@ -185,7 +262,6 @@ workflow:
             Accept: "application/json"
           body:
             body: "{{ consts.resolved_comment }} Alert: {{ alert.name }} - {{ alert.description }}"
-
     - name: close-ticket-edw-db
       if: "'{{ alert.status }}' == 'resolved' and '{{ alert.arm_edw_db }}' == 'yes' and '{{ alert.tkt_edw_db }}' not in ('', 'None') and '{{ alert.sum_edw_db }}' not in ('', 'None')"
       provider:
@@ -198,7 +274,6 @@ workflow:
           enrich_alert:
             - key: arm_edw_db
               value: "no"
-
     - name: comment-ticket-edw-app
       if: "'{{ alert.status }}' == 'resolved' and '{{ alert.arm_edw_app }}' == 'yes' and '{{ alert.tkt_edw_app }}' not in ('', 'None') and '{{ alert.sum_edw_app }}' not in ('', 'None')"
       provider:
@@ -211,7 +286,6 @@ workflow:
             Accept: "application/json"
           body:
             body: "{{ consts.resolved_comment }} Alert: {{ alert.name }} - {{ alert.description }}"
-
     - name: close-ticket-edw-app
       if: "'{{ alert.status }}' == 'resolved' and '{{ alert.arm_edw_app }}' == 'yes' and '{{ alert.tkt_edw_app }}' not in ('', 'None') and '{{ alert.sum_edw_app }}' not in ('', 'None')"
       provider:
@@ -224,7 +298,6 @@ workflow:
           enrich_alert:
             - key: arm_edw_app
               value: "no"
-
     - name: comment-ticket-t1-db
       if: "'{{ alert.status }}' == 'resolved' and '{{ alert.arm_t1_db }}' == 'yes' and '{{ alert.tkt_t1_db }}' not in ('', 'None') and '{{ alert.sum_t1_db }}' not in ('', 'None')"
       provider:
@@ -237,7 +310,6 @@ workflow:
             Accept: "application/json"
           body:
             body: "{{ consts.resolved_comment }} Alert: {{ alert.name }} - {{ alert.description }}"
-
     - name: comment-ticket-t1-db
       if: "'{{ alert.status }}' == 'resolved' and '{{ alert.arm_t1_db }}' == 'yes' and '{{ alert.tkt_t1_db }}' not in ('', 'None') and '{{ alert.sum_t1_db }}' not in ('', 'None')"
       provider:
@@ -250,7 +322,6 @@ workflow:
           enrich_alert:
             - key: arm_t1_db
               value: "no"
-
     - name: comement-ticket-t1-app
       if: "'{{ alert.status }}' == 'resolved' and '{{ alert.arm_t1_app }}' == 'yes' and '{{ alert.tkt_t1_app }}' not in ('', 'None') and '{{ alert.sum_t1_app }}' not in ('', 'None')"
       provider:
@@ -263,7 +334,6 @@ workflow:
             Accept: "application/json"
           body:
             body: "{{ consts.resolved_comment }} Alert: {{ alert.name }} - {{ alert.description }}"
-
     - name: close-ticket-t1-app
       if: "'{{ alert.status }}' == 'resolved' and '{{ alert.arm_t1_app }}' == 'yes' and '{{ alert.tkt_t1_app }}' not in ('', 'None') and '{{ alert.sum_t1_app }}' not in ('', 'None')"
       provider:
@@ -276,7 +346,6 @@ workflow:
           enrich_alert:
             - key: arm_t1_app
               value: "no"
-
     - name: comment-ticket-worker
       if: "'{{ alert.status }}' == 'resolved' and '{{ alert.arm_worker }}' == 'yes' and '{{ alert.tkt_worker }}' not in ('', 'None') and '{{ alert.sum_worker }}' not in ('', 'None')"
       provider:
@@ -289,7 +358,6 @@ workflow:
             Accept: "application/json"
           body:
             body: "{{ consts.resolved_comment }} Alert: {{ alert.name }} - {{ alert.description }}"
-
     - name: close-ticket-worker
       if: "'{{ alert.status }}' == 'resolved' and '{{ alert.arm_worker }}' == 'yes' and '{{ alert.tkt_worker }}' not in ('', 'None') and '{{ alert.sum_worker }}' not in ('', 'None')"
       provider:
