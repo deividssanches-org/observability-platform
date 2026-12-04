@@ -149,7 +149,7 @@ services:
           - node.labels.obs == true
 
   keep-backend:
-    image: us-central1-docker.pkg.dev/keephq/keep/keep-api:0.55.0
+    image: us-central1-docker.pkg.dev/keephq/keep/keep-api:0.54.3
     environment:
       - DATABASE_CONNECTION_STRING=postgresql://keep:keep@keep-db:5432/keep
       - SECRET_MANAGER_TYPE=FILE
