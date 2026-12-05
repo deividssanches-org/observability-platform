@@ -8,8 +8,9 @@
 #     system is active, so a database outage opens only the DB ticket (the root
 #     cause), not an extra APP ticket.
 #  5. EDW and Technology One share one APP rule (before: TargetSystemUnavailable
-#     and SourceSystemUnavailable), one DB rule and one worker rule. A new APP
-#     system only needs its job added to the regex in the APP rule.
+#     and SourceSystemUnavailable), one DB rule and one worker rule. Rules select
+#     targets by the `tier` label set in prometheus.yml (app | worker), so a new
+#     system or worker only needs its `tier` there, with no rule change.
 groups:
   - name: education-integration-poc
     rules:
@@ -26,7 +27,7 @@ groups:
       # the same scrape, so they share the job label).
       # ---------------------------------------------------------------------
       - alert: TargetSystemUnavailable
-        expr: (up{job=~"edw|technology-one-sm"} == 0) unless on(job) (last_over_time(app_up[1h]) == 0)
+        expr: (up{tier="app"} == 0) unless on(job) (last_over_time(app_up{tier="app"}[1h]) == 0)
         for: 20s
         labels:
           severity: critical
@@ -35,9 +36,9 @@ groups:
         annotations:
           summary: "{{ $labels.display_name }} cannot be scraped"
 
-      # DB LAYER: one rule for every system that publishes app_up.
+      # DB LAYER: one rule for every app (tier=app) that publishes app_up.
       - alert: AppUnhealthy
-        expr: last_over_time(app_up[1h]) == 0
+        expr: last_over_time(app_up{tier="app"}[1h]) == 0
         for: 20s
         labels:
           severity: warning
@@ -72,7 +73,7 @@ groups:
       # WORKER LAYER (blue band): any appevents worker that is down
       # ---------------------------------------------------------------------
       - alert: IntegrationWorkerUnavailable
-        expr: up{job=~"appevents-.*"} == 0
+        expr: up{tier="worker"} == 0
         for: 10s
         labels:
           severity: critical

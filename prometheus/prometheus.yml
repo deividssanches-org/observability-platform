@@ -23,11 +23,12 @@ scrape_configs:
           {
             display_name: "Technology One (SM)",
             ci_name: "Technology One (SM)",
+            tier: "app",
           }
   - job_name: edw
     static_configs:
       - targets: ["edw:8000"]
-        labels: { display_name: "EDW", ci_name: "EDW" }
+        labels: { display_name: "EDW", ci_name: "EDW", tier: "app" }
   - job_name: appevents-student
     static_configs:
       - targets: ["appevents-student:9100"]
@@ -35,6 +36,7 @@ scrape_configs:
           {
             display_name: "AppEvents - Student",
             ci_name: "ETL - DXMULTI-0001 : AppEvents from SMS to EDW - Student",
+            tier: "worker",
           }
   - job_name: appevents-curriculum
     static_configs:
@@ -43,6 +45,7 @@ scrape_configs:
           {
             display_name: "AppEvents - Curriculum",
             ci_name: "ETL - DXMULTI-0001 : AppEvents from SMS to EDW - Curriculum",
+            tier: "worker",
           }
   - job_name: appevents-general
     static_configs:
@@ -51,6 +54,7 @@ scrape_configs:
           {
             display_name: "AppEvents - General",
             ci_name: "ETL - DXMULTI-0001 : AppEvents from SMS to EDW",
+            tier: "worker",
           }
 
   #########################################################################################
