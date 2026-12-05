@@ -1,6 +1,6 @@
 workflow:
   id: grafana-topology-routing-unified
-  name: Grafana -> EDW Root Cause Routing & Suppression (unified)
+  name: Grafana -> Root Cause Routing & Suppression (unified)
   description: Native symptom suppression and single-click Root Cause analysis for EDW and Technology One topologies, with auto-closure
   disabled: false
   triggers:
