@@ -1,0 +1,12 @@
+# TCP targets for the blackbox-tcp job (module tcp_connect).
+# Use host:port, for example db.example.net:5432 or mail.example.net:25.
+# Example:
+#   - app.example.net:443
+- targets:
+    - "appevents-curriculum:9100"
+    - "appevents-general:9100"
+    - "appevents-student:9100"
+    - "technology-one-sm:8000"
+    - "edw:8000"
+    - "keep-backend:8080"
+    - "keep-db:5432"

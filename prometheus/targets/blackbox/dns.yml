@@ -1,0 +1,5 @@
+# DNS resolver for the blackbox-dns job (module dns_udp).
+# Tests the resolver below against the query_name in blackbox/blackbox.yml.
+- targets: ["1.1.1.1"]
+  labels:
+    instance: "DNS resolver 1.1.1.1 (query: google.com)"

@@ -30,21 +30,17 @@ scrape_configs:
   #. BLACKBOX MONITORING CONFIGURATION
   #########################################################################################
 
-  # HTTP/HTTPS: add URLs to targets. TLS certificate expiry is exposed automatically.
+  # HTTP/HTTPS: add URLs in targets/blackbox/http.yml. TLS certificate expiry is exposed automatically.
   - job_name: blackbox-http
     metrics_path: /probe
     scrape_interval: 30s
     scrape_timeout: 12s
     params:
       module: [http_2xx]
-    static_configs:
-      - targets:
-          - "https://g1.globo.com"
-          - "https://ge.globo.com"
-          - "http://keep.swarm.test"
-        # Example:
-        #   - https://www.example.com
-        #   - https://api.example.com/health
+    file_sd_configs:
+      - files:
+          - /etc/prometheus/targets/blackbox/http.yml
+        refresh_interval: 1m
 
     relabel_configs:
       - source_labels: [__address__]
@@ -55,22 +51,17 @@ scrape_configs:
         replacement: blackbox-exporter:9115
 
   # TCP: use host:port, for example db.example.net:5432 or mail.example.net:25.
+  # Add them in targets/blackbox/tcp.yml.
   - job_name: blackbox-tcp
     metrics_path: /probe
     scrape_interval: 30s
     scrape_timeout: 12s
     params:
       module: [tcp_connect]
-    static_configs:
-      - targets:
-          - "appevents-curriculum:9100"
-          - "appevents-general:9100"
-          - "appevents-student:9100"
-          - "technology-one-sm:8000"
-          - "edw:8000"
-          - "keep-backend:8080"
-          - "keep-db:5432"
-        #   - app.example.net:443
+    file_sd_configs:
+      - files:
+          - /etc/prometheus/targets/blackbox/tcp.yml
+        refresh_interval: 1m
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
@@ -80,17 +71,17 @@ scrape_configs:
         replacement: blackbox-exporter:9115
 
   # ICMP: use an IP address or hostname reachable from the Swarm node.
+  # Add them in targets/blackbox/icmp.yml.
   - job_name: blackbox-icmp
     metrics_path: /probe
     scrape_interval: 30s
     scrape_timeout: 12s
     params:
       module: [icmp]
-    static_configs:
-      - targets: []
-        # Example:
-        #   - 1.1.1.1
-        #   - 8.8.8.8
+    file_sd_configs:
+      - files:
+          - /etc/prometheus/targets/blackbox/icmp.yml
+        refresh_interval: 1m
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
@@ -100,17 +91,17 @@ scrape_configs:
         replacement: blackbox-exporter:9115
 
   # DNS: tests the configured resolver against the query_name in blackbox.yml.
-  # Change the resolver IP here and the query name in blackbox/blackbox.yml.
+  # Change the resolver IP in targets/blackbox/dns.yml and the query name in blackbox/blackbox.yml.
   - job_name: blackbox-dns
     metrics_path: /probe
     scrape_interval: 30s
     scrape_timeout: 12s
     params:
       module: [dns_udp]
-    static_configs:
-      - targets: ["1.1.1.1"]
-        labels:
-          instance: "DNS resolver 1.1.1.1 (query: google.com)"
+    file_sd_configs:
+      - files:
+          - /etc/prometheus/targets/blackbox/dns.yml
+        refresh_interval: 1m
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
