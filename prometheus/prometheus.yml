@@ -12,7 +12,7 @@ global:
   evaluation_interval: 10s
 
 rule_files:
-  - /etc/prometheus/rules.yml
+  - /etc/prometheus/rules-consolidated.yml
   - /etc/prometheus/rules-website.yml
 
 scrape_configs:
