@@ -1,0 +1,83 @@
+# Consolidated rules: one rule per layer (app | db | worker) instead of one per system.
+#  1. AppUnhealthy (DB): no longer resolves just because the system stopped
+#     publishing app_up (see the comment on the rule).
+#  2. All rules have the `layer` label (app | db | worker | integration).
+#  3. Summaries (annotations.summary) kept IDENTICAL to the originals, because
+#     the Keep workflow identifies APP/DB by these texts.
+#  4. TargetSystemUnavailable (APP) is suppressed while the DB alert of the same
+#     system is active, so a database outage opens only the DB ticket (the root
+#     cause), not an extra APP ticket.
+#  5. EDW and Technology One share one APP rule (before: TargetSystemUnavailable
+#     and SourceSystemUnavailable), one DB rule and one worker rule. A new APP
+#     system only needs its job added to the regex in the APP rule.
+groups:
+  - name: education-integration-poc
+    rules:
+      # ---------------------------------------------------------------------
+      # APP LAYER: Prometheus cannot scrape metrics from the system
+      #
+      # Suppressed (unless ...) while the DB alert of the same system is active,
+      # that is, while the last known app_up of that system is 0. In that case
+      # the database is the root cause and the app being unreachable is only
+      # the symptom. If the app goes down with no app_up == 0 ever reported,
+      # this alert fires normally.
+      #
+      # `on(job)` matches each system with its own app_up (both series come from
+      # the same scrape, so they share the job label).
+      # ---------------------------------------------------------------------
+      - alert: TargetSystemUnavailable
+        expr: (up{job=~"edw|technology-one-sm"} == 0) unless on(job) (last_over_time(app_up[1h]) == 0)
+        for: 20s
+        labels:
+          severity: critical
+          layer: app
+          source: grafana
+        annotations:
+          summary: "{{ $labels.display_name }} cannot be scraped"
+
+      # DB LAYER: one rule for every system that publishes app_up.
+      - alert: AppUnhealthy
+        expr: last_over_time(app_up[1h]) == 0
+        for: 20s
+        labels:
+          severity: warning
+          layer: db
+          source: grafana
+        annotations:
+          summary: "{{ $labels.app }} is running but its database is unreachable"
+
+      # ---------------------------------------------------------------------
+      # INTEGRATION LAYER (no matching rule in the Keep workflow today)
+      # ---------------------------------------------------------------------
+      - alert: IntegrationLastRunFailed
+        expr: integration_last_run_success == 0 and on(integration) integration_runs_total{outcome="failure"} > 0
+        labels:
+          severity: critical
+          dependency: edw
+          layer: integration
+          source: grafana
+        annotations:
+          summary: "{{ $labels.display_name }}: latest run failed (target {{ $labels.target }})"
+
+      - alert: IntegrationStale
+        expr: time() - integration_last_success_timestamp_seconds > 90
+        labels:
+          severity: warning
+          layer: integration
+          source: grafana
+        annotations:
+          summary: "{{ $labels.display_name }}: no successful run for over 90s"
+
+      # ---------------------------------------------------------------------
+      # WORKER LAYER (blue band): any appevents worker that is down
+      # ---------------------------------------------------------------------
+      - alert: IntegrationWorkerUnavailable
+        expr: up{job=~"appevents-.*"} == 0
+        for: 10s
+        labels:
+          severity: critical
+          dependency: edw
+          layer: worker
+          source: grafana
+        annotations:
+          summary: "{{ $labels.display_name }} worker process has stopped"
