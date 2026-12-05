@@ -65,6 +65,13 @@ workflow:
         with:
           code: |
             "unavailable" if '{{ steps.rc_layer.results }}' == 'db' else "issue detected"
+    - name: routing_label
+      if: "'{{ alert.status }}' == 'firing'"
+      provider:
+        type: python
+        with:
+          code: |
+            (({{ steps.cmdb_lookup.results.body.routing.labels }}) or [''])[0]
   actions:
     - name: create-jira-root-cause-db
       if: "'{{ alert.status }}' == 'firing' and '{{ alert.inc_db }}' != 'open' and '{{ alert.labels.ci_name }}' not in ('', 'None') and '{{ steps.rc_layer.results }}' == 'db'"
@@ -72,7 +79,9 @@ workflow:
         type: jira
         config: "{{ providers.jira_free }}"
         with:
-          project_key: "{{ alert.labels.jira_project }}"
+          project_key: "{{ steps.cmdb_lookup.results.body.routing.project }}"
+          labels:
+            - "{{ steps.routing_label.results }}"
           issue_type: "{{ consts.jira_issue_type }}"
           summary: "{{ alert.labels.display_name }} ({{ steps.rc_label.results }}) {{ steps.rc_verb.results }}"
           description: |
@@ -110,7 +119,9 @@ workflow:
         type: jira
         config: "{{ providers.jira_free }}"
         with:
-          project_key: "{{ alert.labels.jira_project }}"
+          project_key: "{{ steps.cmdb_lookup.results.body.routing.project }}"
+          labels:
+            - "{{ steps.routing_label.results }}"
           issue_type: "{{ consts.jira_issue_type }}"
           summary: "{{ alert.labels.display_name }} ({{ steps.rc_label.results }}) {{ steps.rc_verb.results }}"
           description: |
@@ -148,7 +159,9 @@ workflow:
         type: jira
         config: "{{ providers.jira_free }}"
         with:
-          project_key: "{{ alert.labels.jira_project }}"
+          project_key: "{{ steps.cmdb_lookup.results.body.routing.project }}"
+          labels:
+            - "{{ steps.routing_label.results }}"
           issue_type: "{{ consts.jira_issue_type }}"
           summary: "{{ alert.description }} failure detected"
           description: |
