@@ -1,0 +1,7 @@
+# ICMP targets for the blackbox-icmp job (module icmp).
+# Use an IP address or hostname reachable from the Swarm node.
+# Example:
+#   - targets:
+#       - 1.1.1.1
+#       - 8.8.8.8
+[]
