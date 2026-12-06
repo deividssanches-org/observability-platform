@@ -1,0 +1,25 @@
+name: enforce-branch-flow
+on:
+  pull_request:
+    branches: [staging, main]
+
+jobs:
+  check-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only develop -> staging and staging -> main
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          THIS_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REPO" != "$THIS_REPO" ]; then
+            echo "::error::PRs from forks are not allowed here"; exit 1
+          fi
+          if [ "$BASE" = "staging" ] && [ "$HEAD" != "develop" ]; then
+            echo "::error::PRs into staging must come from develop (got $HEAD)"; exit 1
+          fi
+          if [ "$BASE" = "main" ] && [ "$HEAD" != "staging" ]; then
+            echo "::error::PRs into main must come from staging (got $HEAD)"; exit 1
+          fi

@@ -1,0 +1,12 @@
+# HTTP/HTTPS targets for the blackbox-http job (module http_2xx).
+# TLS certificate expiry is exposed automatically.
+# Example:
+#   - targets:
+#       - https://www.example.com
+#       - https://api.example.com/health
+- targets:
+    - "https://g1.globo.com"
+    - "https://ge.globo.com"
+    - "http://keep.swarm.test"
+    - "https://terra.com.br"
+    - "https://www.uol.com.br"
