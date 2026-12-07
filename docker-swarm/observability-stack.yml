@@ -50,6 +50,9 @@ services:
         - traefik.http.routers.obs-prometheus.rule=Host(`prometheus.swarm.test`)
         - traefik.http.routers.obs-prometheus.entrypoints=web
         - traefik.http.services.obs-prometheus.loadbalancer.server.port=9090
+        # HTTPS
+        - traefik.http.routers.obs-prometheus-secure.rule=Host(`prometheus.swarm.test`)
+        - traefik.http.routers.obs-prometheus-secure.entrypoints=websecure
 
   blackbox-exporter:
     image: prom/blackbox-exporter:v0.25.0
@@ -92,6 +95,9 @@ services:
         - traefik.http.routers.obs-alertmanager.rule=Host(`alertmanager.swarm.test`)
         - traefik.http.routers.obs-alertmanager.entrypoints=web
         - traefik.http.services.obs-alertmanager.loadbalancer.server.port=9093
+        # HTTPS
+        - traefik.http.routers.obs-alertmanager-secure.rule=Host(`alertmanager.swarm.test`)
+        - traefik.http.routers.obs-alertmanager-secure.entrypoints=websecure
 
   grafana:
     image: grafana/grafana:11.3.1
@@ -104,7 +110,7 @@ services:
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
-      GF_SERVER_ROOT_URL: http://grafana.swarm.test
+      GF_SERVER_ROOT_URL: https://grafana.swarm.test
     volumes:
       - ../grafana/provisioning:/etc/grafana/provisioning:ro
       - ../grafana/dashboards:/var/lib/grafana/dashboards:ro
@@ -123,7 +129,11 @@ services:
         - traefik.enable=true
         - traefik.http.routers.obs-grafana.rule=Host(`grafana.swarm.test`)
         - traefik.http.routers.obs-grafana.entrypoints=web
+        # HTTPS
+        - traefik.http.routers.obs-grafana-secure.rule=Host(`grafana.swarm.test`)
+        - traefik.http.routers.obs-grafana-secure.entrypoints=websecure
         - traefik.http.services.obs-grafana.loadbalancer.server.port=3000
+        
 
   # KeepHQ
   keep-db:
@@ -160,7 +170,7 @@ services:
       - KEEP_JWT_SECRET=keep-dev-secret-change-me
       - KEEP_STORE_DBTYPE=postgres
       - KEEP_API_URL=http://keep-backend:8080
-      - KEEP_EXTERNAL_URL=http://keep.swarm.test
+      - KEEP_EXTERNAL_URL=https://keep.swarm.test
       # Jira
       - JIRA_API_TOKEN=${JIRA_API_TOKEN}
       - JIRA_EMAIL=${JIRA_EMAIL:-anotaaideivid@gmail.com}
@@ -187,6 +197,9 @@ services:
         - traefik.enable=true
         - traefik.http.routers.obs-keep-api.rule=Host(`keep-api.swarm.test`)
         - traefik.http.routers.obs-keep-api.entrypoints=web
+       # HTTPS
+        - traefik.http.routers.obs-keep-api-secure.rule=Host(`keep-api.swarm.test`)
+        - traefik.http.routers.obs-keep-api-secure.entrypoints=websecure
         - traefik.http.services.obs-keep-api.loadbalancer.server.port=8080
 
   keep-frontend:
@@ -198,8 +211,8 @@ services:
       # API_URL é usada pelo servidor do frontend (rede interna);
       # as NEXT_PUBLIC_* são usadas pelo navegador (hostname público).
       - API_URL=http://keep-backend:8080
-      - NEXT_PUBLIC_KEEP_API_URL=http://keep-api.swarm.test
-      - NEXT_PUBLIC_API_URL=http://keep-api.swarm.test
+      - NEXT_PUBLIC_KEEP_API_URL=https://keep-api.swarm.test
+      - NEXT_PUBLIC_API_URL=https://keep-api.swarm.test
       - KEEP_JWT_SECRET=keep-dev-secret-change-me
       - SECRET_MANAGER_TYPE=FILE
       # O Next.js escuta no endereço do HOSTNAME (por padrão, o ID do container, que
@@ -218,10 +231,13 @@ services:
         - traefik.enable=true
         - traefik.http.routers.obs-keep.rule=Host(`keep.swarm.test`)
         - traefik.http.routers.obs-keep.entrypoints=web
+        # HTTPS
+        - traefik.http.routers.obs-keep-secure.rule=Host(`keep.swarm.test`)
+        - traefik.http.routers.obs-keep-secure.entrypoints=websecure
         - traefik.http.services.obs-keep.loadbalancer.server.port=3000
 
   keep-secrets-provisioner:
-    image: us-central1-docker.pkg.dev/keephq/keep/keep-api:0.54.3
+    image: us-central1-docker.pkg.dev/keephq/keep/keep-api:0.55.0
     entrypoint: ["python"]
     command: ["/app/scripts/provision_secrets_loop.py"]
     environment:

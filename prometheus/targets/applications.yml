@@ -1,0 +1,43 @@
+# Targets for the applications and workers (file_sd of the `applications` job in
+# prometheus.yml). Prometheus picks up edits to this file by itself.
+#
+# Per target:
+#   job          unique per system. The APP rule matches `up` with `app_up` through it,
+#                so two systems must never share a job value.
+#   tier         app | worker. The rules select targets by this label.
+#   ci_name      the exact Jira Assets object Name (the CI) the target represents.
+#   display_name short label for dashboards and ticket summaries.
+- targets: ["technology-one-sm:8000"]
+  labels:
+    job: technology-one-sm
+    tier: app
+    display_name: "Technology One (SM)"
+    ci_name: "Technology One (SM)"
+
+- targets: ["edw:8000"]
+  labels:
+    job: edw
+    tier: app
+    display_name: "EDW"
+    ci_name: "EDW"
+
+- targets: ["appevents-student:9100"]
+  labels:
+    job: appevents-student
+    tier: worker
+    display_name: "AppEvents - Student"
+    ci_name: "ETL - DXMULTI-0001 : AppEvents from SMS to EDW - Student"
+
+- targets: ["appevents-curriculum:9100"]
+  labels:
+    job: appevents-curriculum
+    tier: worker
+    display_name: "AppEvents - Curriculum"
+    ci_name: "ETL - DXMULTI-0001 : AppEvents from SMS to EDW - Curriculum"
+
+- targets: ["appevents-general:9100"]
+  labels:
+    job: appevents-general
+    tier: worker
+    display_name: "AppEvents - General"
+    ci_name: "ETL - DXMULTI-0001 : AppEvents from SMS to EDW"
